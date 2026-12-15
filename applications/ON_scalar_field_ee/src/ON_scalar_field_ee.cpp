@@ -360,10 +360,13 @@ void ON_metropolis_r(T &S, const T &nnsum, atype kappa, atype lambda, const T &s
 }
 
 template <typename T, typename atype = hila::arithmetic_type<T>>
-void ON_heatbath_const_r(T &S, const T &nnsum, atype kappa, const T &source) {
+void ON_heatbath_const_r(T &S, const T &nnsum, atype kappa, const T &source, bool unit_norm = false) {
 #if NCOLOR > 1
     const double pi2 = M_PI * 2.0;
-    atype r = S.norm();
+    atype r = 1;
+    if (!unit_norm) {
+        r = S.norm();
+    }
     T kdir = (kappa * nnsum + source);
     atype knorm = kdir.norm();
     kdir /= knorm;
@@ -515,6 +518,8 @@ void hb_update_parity(Field<T>(&S)[2], const Field<pT> &bcmsid, const parameters
 
     static hila::timer hb_timer("Heatbath");
 
+    static bool unit_norm = p.lambda < 0;
+
     Field<T> Sd, nnsum = 0;
 
     foralldir(d) {
@@ -534,10 +539,10 @@ void hb_update_parity(Field<T>(&S)[2], const Field<pT> &bcmsid, const parameters
     onsites(par) {
         if(X.coordinate(td) % 2 == tpar) {
 #if NCOLOR > 1
-            if(p.lambda >= 0 && hila::random() < 0.5) {
+            if(!unit_norm && hila::random() < 0.5) {
                 ON_metropolis_r(S[0][X], nnsum[X], p.kappa, p.lambda, p.source);
             } else {
-                ON_heatbath_const_r(S[0][X], nnsum[X], p.kappa, p.source);
+                ON_heatbath_const_r(S[0][X], nnsum[X], p.kappa, p.source, unit_norm);
             }
 #else
             ON_metropolis_r(S[0][X], nnsum[X], p.kappa, p.lambda, p.source);
@@ -1239,9 +1244,9 @@ int main(int argc, char **argv) {
     p.l = par.get("entangling region l");
     // momentum space entangling region (sphere) radius or position space slab width for alpha=1
     p.lc = par.get("entangling region lc");
-    // interpolation parameter
+    // interpolation parameter start value {0, 0.5, 1}
     p.alpha = par.get("alpha");
-    // interpolation direction and range: -1 -> alpha=1, 0.5 -> alpha=0.5, 1 -> alpha=0
+    // interpolation step size: alpha={0,1} -> dalpha=1;  alpha=0.5 -> dalpha=0.5;
     p.dalpha = par.get("dalpha");
     // number of trajectories
     p.n_traj = par.get("number of trajectories");
