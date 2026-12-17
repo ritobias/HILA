@@ -1376,27 +1376,28 @@ int main(int argc, char **argv) {
     std::string cond_output_fname;
     std::vector<fT> av_cond;
     cond_output_fname = output_fname + "_cond.bout";
-    av_cond.resize(lattice.size(NDIM - 1));
-    for (int ic = 0; ic < av_cond.size(); ++ic) {
-        av_cond[ic] = 0;
+    if (hila::myrank() == 0 && p.n_dump_corr > 0) {
+        av_cond.resize(lattice.size(NDIM - 1));
+        for (int ic = 0; ic < av_cond.size(); ++ic) {
+            av_cond[ic] = 0;
+        }
     }
     
     std::string corr_output_fname[NDIM];
     std::vector<Matrix<NCOLOR, NCOLOR, ftype>> av_corr[NDIM];
     foralldir(d) {
-        corr_output_fname[d] = output_fname + string_format("_wwcorr_d%d.bout", (int)d);
-        if(hila::myrank() == 0) {
+    corr_output_fname[d] = output_fname + string_format("_wwcorr_d%d.bout", (int)d);
+        if (hila::myrank() == 0 && p.n_dump_corr > 0) {
             av_corr[d].resize(lattice.size(NDIM - 1) * lattice.size(d));
             for (int ic = 0; ic < av_corr[d].size(); ++ic) {
                 av_corr[d][ic] = 0;
             }
         }
     }
-
     std::string corr_vs_dist_output_fname;
     std::vector<Matrix<NCOLOR, NCOLOR, ftype>> av_corr_vs_dist;
     corr_vs_dist_output_fname = output_fname + string_format("_wwcorr_vs_dist_d%d.bout", NDIM - 1);
-    if (hila::myrank() == 0) {
+    if (hila::myrank() == 0 && p.n_dump_corr > 0) {
         av_corr_vs_dist.resize(lattice.size(NDIM - 1) * lattice.size(NDIM - 1));
         for (int ic = 0; ic < av_corr_vs_dist.size(); ++ic) {
             av_corr_vs_dist[ic] = 0;
@@ -1407,7 +1408,7 @@ int main(int argc, char **argv) {
     std::vector<Matrix<NCOLOR, NCOLOR, Complex<ftype>>> av_mom_corr[NDIM][NDIM];
     foralldir(d1) foralldir(d2) if (d1 <= d2 && d2 < NDIM - 1) {
         mom_corr_output_fname[d1][d2] = output_fname + string_format("_mom_corr_d%d%d.bout", (int)d1, (int)d2);
-        if (hila::myrank() == 0) {
+        if (hila::myrank() == 0 && p.n_dump_mom_corr > 0 && NDIM > 2) {
             av_mom_corr[d1][d2].resize((lattice.size(NDIM - 1) * (lattice.size(NDIM - 1) + 1)) / 2 *
                                        lattice.size(d1) / 2 * lattice.size(d2));
             for (int ic = 0; ic < av_mom_corr[d1][d2].size(); ++ic) {
@@ -1502,7 +1503,7 @@ int main(int argc, char **argv) {
                     first_corr = false;
                 }
             }
-            if (p.n_dump_mom_corr) {
+            if (p.n_dump_mom_corr && NDIM > 2) {
                 foralldir(d1) foralldir(d2) if(d1 <= d2 && d2 < NDIM - 1) {
                     std::vector<Matrix<NCOLOR, NCOLOR, Complex<ftype>>> corr;
                     measure_spat_mom_corr(S[0], d1, d2, corr);
@@ -1524,8 +1525,7 @@ int main(int argc, char **argv) {
                     first_mom_corr = false;
                 }
             }
-            
-        }
+                }
 
         hila::out0 << "Measure_end " << trajectory << '\n';
 
