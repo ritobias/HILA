@@ -1314,11 +1314,15 @@ int main(int argc, char **argv) {
         // We need random number here
         hila::seed_random(seed);
         onsites(ALL) {
-            ftype Sr = 0;
-            while(Sr <= 0) {
-                S[0][X].gaussian_random();
-                Sr = S[0][X].norm();
-                S[0][X] /= Sr;
+            ftype Sr = p.source.norm();
+            if(Sr <= 0) {
+                while(Sr <= 0) {
+                    S[0][X].gaussian_random();
+                    Sr = S[0][X].norm();
+                    S[0][X] /= Sr;
+                }
+            } else {
+                S[0][X] = p.source / Sr;
             }
         }
     }
