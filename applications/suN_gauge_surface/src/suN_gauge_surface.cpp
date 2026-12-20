@@ -36,6 +36,9 @@ struct parameters {
     double poly_min, poly_max, poly_m2, poly_rel_tol;
     int n_tune_poly_range;
     int n_tune_poly_range_max;
+    int tune_beta;
+    double nf_p_new_lim;
+    double tune_beta_incr;
     std::vector<int> n_smear;
     double smear_coeff;
     std::vector<int> z_smear;
@@ -88,7 +91,7 @@ void bwrite_to_file(const bwrite_to_file_header<ni, nf> &header, const std::vect
 
                 double *fbuff = (double *)memalloc(fbuffsize * sizeof(double));
                 ifile.read((char *)fbuff, fbuffsize * sizeof(double));
-                ofile.write((char *)fbuff, fbuffsize * sizeof(double));
+                ofile.write((char *)header.fhead.data(), fbuffsize * sizeof(double));
 
                 atype *buffer = (atype *)memalloc(buffsize);
 
@@ -1272,7 +1275,7 @@ bool accept_polyakov_range(const parameters &p, const double p_old, const double
 
 template <typename group>
 double update_once_with_range(GaugeField<group> &U, const parameters &p, double &p_now,
-                              double &p_prev) {
+                              double &p_prev, double &f_p_new, double &nf_p_new) {
 
     Field<group> Ut_old;
 
@@ -1292,7 +1295,7 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
     hila::broadcast(rnarr);
 
     double acc = 0;
-    int nacc = 0;
+    int natt = 0;
     for (int i = 0; i < 2 * NDIM; ++i) {
         bool relax = false;
         int tdp = rnarr[i];
@@ -1314,7 +1317,7 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
             } else {
                 acc_update = accept_polyakov_range(p, p_prev, p_now, p_new);
             }
-            ++nacc;
+            ++natt;
             if (acc_update) {
                 p_prev = p_now;
                 p_now = p_new;
@@ -1322,12 +1325,14 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
                 Ut_old[par] = U[e_t][X];
             } else {
                 U[e_t][par] = Ut_old[X]; // restore rejected
+                f_p_new += p_new;
+                nf_p_new += 1.0;
             }
         }
     }
 
-    if(nacc > 0) {
-        acc /= nacc;
+    if(natt > 0) {
+        acc /= natt;
     }
 
     return acc;
@@ -1337,44 +1342,28 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
 
 template <typename group>
 double trajectory_with_range(GaugeField<group> &U, const parameters &p, double &p_now,
-                             double &p_prev) {
+                             double &p_prev, double &f_p_new, double &nf_p_new) {
 
     double acc = 0;
+    double tf_p_new = 0;
+    double tnf_p_new = 0;
     for (int n = 0; n < p.n_heatbath + p.n_overrelax; n++) {
 
-        acc += update_once_with_range(U, p, p_now, p_prev);
+        acc += update_once_with_range(U, p, p_now, p_prev, tf_p_new, tnf_p_new);
 
         U.reunitarize_gauge();
     }
+    f_p_new += tf_p_new / (p.n_heatbath + p.n_overrelax);
+    nf_p_new += tnf_p_new / (p.n_heatbath + p.n_overrelax);
     return acc / (p.n_heatbath + p.n_overrelax);
 }
 
 /////////////////////////////////////////////////////////////////
 
-
-int main(int argc, char **argv) {
-
-    // hila::initialize should be called as early as possible
-    hila::initialize(argc, argv);
-
-    // hila provides an input class hila::input, which is
-    // a convenient way to read in parameters from input files.
-    // parameters are presented as key - value pairs, as an example
-    //  " lattice size  64, 64, 64, 64"
-    // is read below.
-    //
-    // Values are broadcast to all MPI nodes.
-    //
-    // .get() -method can read many different input types,
-    // see file "input.h" for documentation
-
-    parameters p;
-
-    hila::out0 << "SU(" << mygroup::size() << ") heat bath + overrelax update\n";
+void read_parameters(parameters &p, CoordinateVector &lsize, out_only uint64_t &seed) {
 
     hila::input par("parameters");
 
-    CoordinateVector lsize;
     lsize = par.get("lattice size"); // reads NDIM numbers
 
     p.beta = par.get("beta");
@@ -1388,7 +1377,7 @@ int main(int argc, char **argv) {
     p.n_thermal = par.get("thermalization");
 
     // random seed = 0 -> get seed from time
-    uint64_t seed = par.get("random seed");
+    seed = par.get("random seed");
     // save config and checkpoint
     p.n_save = par.get("traj/saved");
     // measure surface properties and print "profile"
@@ -1417,6 +1406,19 @@ int main(int argc, char **argv) {
         p.n_tune_poly_range = par.get();
         p.n_tune_poly_range_max = par.get();
     }
+
+    // if tune beta is off, do set the variables to zero, otherwise read the values from input file
+    p_item = par.get_item("tune beta", {"off", "auto"});
+    if (p_item == 0) {
+        p.tune_beta = 0;
+        p.nf_p_new_lim = 0;
+        p.tune_beta_incr = 0;
+    } else {
+        p.tune_beta = par.get();
+        p.nf_p_new_lim = par.get();
+        p.tune_beta_incr = par.get();
+    }
+
 
     if (par.get_item("updates/profile meas", {"off", "%i"}) == 1) {
         p.n_profile = par.get();
@@ -1447,6 +1449,33 @@ int main(int argc, char **argv) {
     }
 
     par.close(); // file is closed also when par goes out of scope
+}
+
+
+int main(int argc, char **argv) {
+
+    // hila::initialize should be called as early as possible
+    hila::initialize(argc, argv);
+
+    // hila provides an input class hila::input, which is
+    // a convenient way to read in parameters from input files.
+    // parameters are presented as key - value pairs, as an example
+    //  " lattice size  64, 64, 64, 64"
+    // is read below.
+    //
+    // Values are broadcast to all MPI nodes.
+    //
+    // .get() -method can read many different input types,
+    // see file "input.h" for documentation
+
+    parameters p;
+
+    hila::out0 << "SU(" << mygroup::size() << ") heat bath + overrelax update\n";
+
+    CoordinateVector lsize;
+    uint64_t seed = 0;
+
+    read_parameters(p, lsize, seed);
 
     // setting up the lattice is convenient to do after reading
     // the parameter
@@ -1503,10 +1532,21 @@ int main(int argc, char **argv) {
         avp12ll.resize(p.n_tune_poly_range, gavp12l);
         dslocl.resize(p.n_tune_poly_range, gdsloc);
     }
+    if(p.tune_beta > 0) {
+        hila::input btl_stat;
+        if (btl_stat.open("tuned_beta_value", false, false)) {
+            // reading existing beta range limits:
+            hila::out0 << "READING TUNED BETA VALUE:\n";
+            p.beta = btl_stat.get("beta_tuned");
+            btl_stat.close();
+        }
+        hila::out0 << "current beta value: " << p.beta << "\n";
+    }
 
     bool first_pow = true;
     bool first_prof = true;
     bool run = true;
+    double f_p_new = 0, nf_p_new = 0;
     for (int trajectory = start_traj; run && trajectory < p.n_trajectories; trajectory++) {
 
         double ttime = hila::gettime();
@@ -1515,7 +1555,7 @@ int main(int argc, char **argv) {
 
         double acc = 0;
         if (p.deltab == 0 && p.polyakov_pot != poly_limit::OFF) {
-            acc += trajectory_with_range(U, p, p_now, p_prev);
+            acc += trajectory_with_range(U, p, p_now, p_prev, f_p_new, nf_p_new);
         } else {
             do_trajectory(U, p);
         }
@@ -1551,7 +1591,7 @@ int main(int argc, char **argv) {
                 gdsloc = lattice.size(e_z) / 2;
                 p.poly_min = (1.0 - 0.5 * p.poly_rel_tol) * 0.5 * gavp12l;
                 p.poly_max = (1.0 + 0.5 * p.poly_rel_tol) * 0.5 * gavp12u;
-                hila::out0 << "poly min: " << p.poly_min << " , poly max: " << p.poly_max << "\n";
+                hila::out0 << string_format("poly min: %0.7f , poly max: %0.7f\n", p.poly_min, p.poly_max);
                 for (int ipr = 0; ipr < p.n_tune_poly_range; ++ipr) {
                     avp12ul[ipr] = gavp12u;
                     avp12ll[ipr] = gavp12l;
@@ -1569,7 +1609,7 @@ int main(int argc, char **argv) {
                 if (p.polyakov_pot == poly_limit::RANGE || p.polyakov_pot == poly_limit::AUTORANGE) {
                     surface_level = 0.5 * (p.poly_min + p.poly_max);
                 }
-                hila::out0 << string_format("SURFLEV %0.5f\n", surface_level);
+                hila::out0 << string_format("SURFLEV %0.7f\n", surface_level);
 
 
                 Field<double> smS, tsmS, tsmS2;
@@ -1703,7 +1743,7 @@ int main(int argc, char **argv) {
                                     ++dmeanz;
                                     meanz -= 1.0;
                                 }
-                                hila::out0 << string_format(" --> z_mid=% 0.4f\n", meanz);
+                                hila::out0 << string_format(" --> z_mid=% 6.2f\n", meanz);
                             }
                         }
                     }
@@ -1743,9 +1783,35 @@ int main(int argc, char **argv) {
                     dslocl[tidump] = dsloc;
 
                     hila::out0 << string_format(
-                        "gavp12=% 0.4f, dsloc=% 6.2f, poly_min=% 0.4f, poly_max=% 0.4f\n", 0.5 * (gavp12u + gavp12l),
+                        "gavp12=% 0.7f, dsloc=% 6.2f, poly_min=% 0.7f, poly_max=% 0.7f\n", 0.5 * (gavp12u + gavp12l),
                         gdsloc, p.poly_min, p.poly_max);
 
+                }
+
+                if(p.tune_beta > 0) {
+                    if(nf_p_new/(trajectory + 1) > p.nf_p_new_lim) {
+                        hila::out0 << string_format(
+                            "nf_p_new/(trajectory+1)=% 0.7e, f_p_new/nf_p_new=% 0.7e, dbeta=% 0.7e\n",
+                            nf_p_new / (trajectory + 1), f_p_new / nf_p_new, p.tune_beta_incr/idump);
+                        f_p_new /= nf_p_new;
+                        if(f_p_new >= p.poly_max) {
+                            p.beta -= p.tune_beta_incr/idump;
+                        } else if(f_p_new <= p.poly_min) {
+                            p.beta += p.tune_beta_incr/idump;
+                        }
+                        nf_p_new = 0;
+                        f_p_new = 0;
+                    }
+
+                    hila::out0 << string_format("beta=% 0.12f\n", p.beta);
+
+                    if (hila::myrank() == 0) {
+                        // write the tuned beta value:
+                        std::ofstream outf;
+                        outf.open("tuned_beta_value", std::ios::out | std::ios::trunc);
+                        outf << "beta_tuned " << p.beta << '\n';
+                        outf.close();
+                    }
                 }
             }
             if (p.n_dump_sts_polyakov && (trajectory + 1) % p.n_dump_sts_polyakov == 0) {
