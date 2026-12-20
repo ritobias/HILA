@@ -1,24 +1,23 @@
-# This is a parameter file for suN_gauge_surface (N=5)
+# This is a parameter file for suN_gauge_surface (N=4)
 
-lattice size           100,100,300,6
+lattice size           80,80,240,6
 beta                   10.79191
 delta beta fraction    0.03
-overrelax steps        5
-heatbath steps         5
-trajectories           10
+overrelax steps        3
+heatbath steps         2
+trajectories           600
 thermalization         200
 random seed            0
-traj/saved             500
+traj/saved             100
 config name            config
-polyakov potential     autorange 0.1 50 200
-tune beta              1 1.0 0.001
+polyakov potential     autorange 0.05 10 0
+tune beta              auto 1 1.0 0.001
 updates/profile meas   100
-updates/surf spec meas 0
-smearing steps         20,40,50,60,70,80
+updates/surf spec meas 10
+smearing steps         5,10,20,40,60
 smear coefficient      0.9
-z smearing steps       10,10,10,10,10,10
+z smearing steps       10,10,10,10,10
 traj/surface           0
 traj/polyakov dump     0
 traj/sts polyakov dump 0
-
 
