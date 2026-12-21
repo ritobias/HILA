@@ -1296,6 +1296,8 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
 
     double acc = 0;
     int natt = 0;
+    f_p_new = 0;
+    nf_p_new = 0;
     for (int i = 0; i < 2 * NDIM; ++i) {
         bool relax = false;
         int tdp = rnarr[i];
@@ -1333,6 +1335,8 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
 
     if(natt > 0) {
         acc /= natt;
+        f_p_new /= natt;
+        nf_p_new /= natt;  
     }
 
     return acc;
@@ -1789,15 +1793,15 @@ int main(int argc, char **argv) {
                 }
 
                 if(p.tune_beta > 0) {
-                    if(nf_p_new/(trajectory + 1) > p.nf_p_new_lim) {
+                    if (nf_p_new > p.nf_p_new_lim * (trajectory + 1)) {
                         hila::out0 << string_format(
                             "nf_p_new/(trajectory+1)=% 0.7e, f_p_new/nf_p_new=% 0.7e, dbeta=% 0.7e\n",
-                            nf_p_new / (trajectory + 1), f_p_new / nf_p_new, p.tune_beta_incr/idump);
+                            nf_p_new / (trajectory + 1), f_p_new / nf_p_new, p.tune_beta_incr);
                         f_p_new /= nf_p_new;
                         if(f_p_new >= p.poly_max) {
-                            p.beta -= p.tune_beta_incr/idump;
+                            p.beta -= p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
                         } else if(f_p_new <= p.poly_min) {
-                            p.beta += p.tune_beta_incr/idump;
+                            p.beta += p.tune_beta_incr * (p.poly_min - f_p_new) / (p.poly_max - p.poly_min);
                         }
                         nf_p_new = 0;
                         f_p_new = 0;
