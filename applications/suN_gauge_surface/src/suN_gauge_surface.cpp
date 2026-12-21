@@ -1793,10 +1793,11 @@ int main(int argc, char **argv) {
                 }
 
                 if (p.tune_beta > 0) {
-                    hila::out0 << string_format(
-                        "nf_p_new/(trajectory+1)=% 0.7e, f_p_new/nf_p_new=% 0.7e, dbeta=% 0.7e\n",
-                        nf_p_new / (trajectory + 1), f_p_new / nf_p_new, p.tune_beta_incr);
-                    if (nf_p_new > p.nf_p_new_lim * (trajectory + 1)) {
+                    if (nf_p_new > p.nf_p_new_lim * p.n_surf_spec) {
+                        hila::out0 << string_format("nf_p_new/p.n_surf_spec=% 0.7e, "
+                                                    "f_p_new/nf_p_new=% 0.7e, dbeta=% 0.7e\n",
+                                                    nf_p_new / p.n_surf_spec, f_p_new / nf_p_new,
+                                                    p.tune_beta_incr);
                         f_p_new /= nf_p_new;
                         if(f_p_new >= p.poly_max) {
                             p.beta -= p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
