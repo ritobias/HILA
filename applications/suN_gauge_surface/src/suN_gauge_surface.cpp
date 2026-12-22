@@ -1594,6 +1594,7 @@ int main(int argc, char **argv) {
                     dslocl[ipr] = gdsloc;
                 }
             }
+            f_p_new = p_now;
         }
 
         if (trajectory >= 0) {
@@ -1781,37 +1782,37 @@ int main(int argc, char **argv) {
                     hila::out0 << string_format(
                         "gavp12=% 0.7f, dsloc=% 6.2f, poly_min=% 0.7f, poly_max=% 0.7f\n", 0.5 * (gavp12u + gavp12l),
                         gdsloc, p.poly_min, p.poly_max);
+                }
 
+                if (p.tune_beta > 0 && idump > p.n_tune_poly_range_max / 4 &&
+                    (p.poly_max - p.poly_min) < 0.51 * p.poly_rel_tol * (p.poly_max + p.poly_min)) {
+                    f_p_new /= p.n_surf_spec;
+                    hila::out0 << string_format("f_p_new=% 0.7e", f_p_new);
+                    if (f_p_new >= p.poly_max) {
+                        double dbeta =
+                            -p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
+                        hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
+                        p.beta += dbeta;
+                    } else if (f_p_new <= p.poly_min) {
+                        double dbeta =
+                            p.tune_beta_incr * (p.poly_min - f_p_new) / (p.poly_max - p.poly_min);
+                        hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
+                        p.beta += dbeta;
+                    } else {
+                        hila::out0 << string_format(", dbeta=% 0.7e\n", 0);
+                    }
 
-                    if (p.tune_beta > 0 && idump > p.n_tune_poly_range_max / 4 &&
-                        (p.poly_max - p.poly_min) <
-                            0.51 * p.poly_rel_tol * (p.poly_max + p.poly_min)) {
-                        f_p_new /= p.n_surf_spec;
-                        hila::out0 << string_format("f_p_new=% 0.7e", f_p_new);
-                        if (f_p_new >= p.poly_max) {
-                            double dbeta = -p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
-                            hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
-                            p.beta += dbeta;
-                        } else if (f_p_new <= p.poly_min) {
-                            double dbeta = p.tune_beta_incr * (p.poly_min - f_p_new) / (p.poly_max - p.poly_min);
-                            hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
-                            p.beta += dbeta;
-                        } else {
-                            hila::out0 << string_format(", dbeta=% 0.7e\n", 0);
-                        }
-                        f_p_new = 0;
+                    hila::out0 << string_format("beta=% 0.12f\n", p.beta);
 
-                        hila::out0 << string_format("beta=% 0.12f\n", p.beta);
-
-                        if (hila::myrank() == 0) {
-                            // write the tuned beta value:
-                            std::ofstream outf;
-                            outf.open("tuned_beta_value", std::ios::out | std::ios::trunc);
-                            outf << "beta_tuned " << p.beta << '\n';
-                            outf.close();
-                        }
+                    if (hila::myrank() == 0) {
+                        // write the tuned beta value:
+                        std::ofstream outf;
+                        outf.open("tuned_beta_value", std::ios::out | std::ios::trunc);
+                        outf << "beta_tuned " << p.beta << '\n';
+                        outf.close();
                     }
                 }
+                f_p_new = 0;
             }
             if (p.n_dump_sts_polyakov && (trajectory + 1) % p.n_dump_sts_polyakov == 0) {
                 // stout type smearing test
