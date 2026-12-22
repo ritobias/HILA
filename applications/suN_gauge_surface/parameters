@@ -11,7 +11,7 @@ random seed            0
 traj/saved             100
 config name            config
 polyakov potential     autorange 0.05 10 0
-tune beta              auto 1 0.3 0.005
+tune beta              0.005
 updates/profile meas   100
 updates/surf spec meas 10
 smearing steps         5,10,20,40,60

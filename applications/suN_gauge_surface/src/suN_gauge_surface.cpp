@@ -1275,7 +1275,7 @@ bool accept_polyakov_range(const parameters &p, const double p_old, const double
 
 template <typename group>
 double update_once_with_range(GaugeField<group> &U, const parameters &p, double &p_now,
-                              double &p_prev, double &f_p_new, double &nf_p_new) {
+                              double &p_prev, double &f_p_new) {
 
     Field<group> Ut_old;
 
@@ -1297,7 +1297,6 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
     double acc = 0;
     int natt = 0;
     f_p_new = 0;
-    nf_p_new = 0;
     for (int i = 0; i < 2 * NDIM; ++i) {
         bool relax = false;
         int tdp = rnarr[i];
@@ -1320,6 +1319,7 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
                 acc_update = accept_polyakov_range(p, p_prev, p_now, p_new);
             }
             ++natt;
+            f_p_new += p_new;
             if (acc_update) {
                 p_prev = p_now;
                 p_now = p_new;
@@ -1327,8 +1327,6 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
                 Ut_old[par] = U[e_t][X];
             } else {
                 U[e_t][par] = Ut_old[X]; // restore rejected
-                f_p_new += p_new;
-                nf_p_new += 1.0;
             }
         }
     }
@@ -1336,7 +1334,6 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
     if(natt > 0) {
         acc /= natt;
         f_p_new /= natt;
-        nf_p_new /= natt;  
     }
 
     return acc;
@@ -1346,19 +1343,17 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
 
 template <typename group>
 double trajectory_with_range(GaugeField<group> &U, const parameters &p, double &p_now,
-                             double &p_prev, double &f_p_new, double &nf_p_new) {
+                             double &p_prev, double &f_p_new) {
 
     double acc = 0;
     double tf_p_new = 0;
-    double tnf_p_new = 0;
     for (int n = 0; n < p.n_heatbath + p.n_overrelax; n++) {
 
-        acc += update_once_with_range(U, p, p_now, p_prev, tf_p_new, tnf_p_new);
+        acc += update_once_with_range(U, p, p_now, p_prev, tf_p_new);
 
         U.reunitarize_gauge();
     }
     f_p_new += tf_p_new / (p.n_heatbath + p.n_overrelax);
-    nf_p_new += tnf_p_new / (p.n_heatbath + p.n_overrelax);
     return acc / (p.n_heatbath + p.n_overrelax);
 }
 
@@ -1412,15 +1407,12 @@ void read_parameters(parameters &p, CoordinateVector &lsize, out_only uint64_t &
     }
 
     // if tune beta is off, do set the variables to zero, otherwise read the values from input file
-    p_item = par.get_item("tune beta", {"off", "auto"});
-    if (p_item == 0) {
-        p.tune_beta = 0;
-        p.nf_p_new_lim = 0;
-        p.tune_beta_incr = 0;
-    } else {
-        p.tune_beta = par.get();
-        p.nf_p_new_lim = par.get();
+    if (par.get_item("tune beta", {"off", "%f"}) == 1) {
+        p.tune_beta = 1;
         p.tune_beta_incr = par.get();
+    } else {       
+        p.tune_beta = 0;
+        p.tune_beta_incr = 0;
     }
 
 
@@ -1550,7 +1542,7 @@ int main(int argc, char **argv) {
     bool first_pow = true;
     bool first_prof = true;
     bool run = true;
-    double f_p_new = 0, nf_p_new = 0;
+    double f_p_new = 0;
     for (int trajectory = start_traj; run && trajectory < p.n_trajectories; trajectory++) {
 
         double ttime = hila::gettime();
@@ -1559,7 +1551,7 @@ int main(int argc, char **argv) {
 
         double acc = 0;
         if (p.deltab == 0 && p.polyakov_pot != poly_limit::OFF) {
-            acc += trajectory_with_range(U, p, p_now, p_prev, f_p_new, nf_p_new);
+            acc += trajectory_with_range(U, p, p_now, p_prev, f_p_new);
         } else {
             do_trajectory(U, p);
         }
@@ -1793,20 +1785,20 @@ int main(int argc, char **argv) {
                 }
 
                 if (p.tune_beta > 0) {
-                    if (nf_p_new > p.nf_p_new_lim * p.n_surf_spec) {
-                        hila::out0 << string_format("nf_p_new/p.n_surf_spec=% 0.7e, "
-                                                    "f_p_new/nf_p_new=% 0.7e, dbeta=% 0.7e\n",
-                                                    nf_p_new / p.n_surf_spec, f_p_new / nf_p_new,
-                                                    p.tune_beta_incr);
-                        f_p_new /= nf_p_new;
-                        if(f_p_new >= p.poly_max) {
-                            p.beta -= p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
-                        } else if(f_p_new <= p.poly_min) {
-                            p.beta += p.tune_beta_incr * (p.poly_min - f_p_new) / (p.poly_max - p.poly_min);
-                        }
-                        nf_p_new = 0;
-                        f_p_new = 0;
+                    f_p_new /= p.n_surf_spec;
+                    hila::out0 << string_format("f_p_new=% 0.7e", f_p_new);
+                    if (f_p_new >= p.poly_max) {
+                        double dbeta = p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
+                        hila::out0 << string_format(", dbeta=% 0.7e", dbeta);
+                        p.beta -= dbeta;
+                    } else if (f_p_new <= p.poly_min) {
+                        double dbeta = p.tune_beta_incr * (p.poly_min - f_p_new) / (p.poly_max - p.poly_min);
+                        hila::out0 << string_format(", dbeta=% 0.7e", dbeta);
+                        p.beta += dbeta;
+                    } else {
+                        hila::out0 << string_format(", dbeta=% 0.7e", 0);
                     }
+                    f_p_new = 0;
 
                     hila::out0 << string_format("beta=% 0.12f\n", p.beta);
 
