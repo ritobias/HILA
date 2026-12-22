@@ -1784,19 +1784,19 @@ int main(int argc, char **argv) {
 
                 }
 
-                if (p.tune_beta > 0) {
+                if (p.tune_beta > 0 && (p.poly_max - p.poly_min) < 0.65 * p.poly_rel_tol * (p.poly_max + p.poly_min)) {
                     f_p_new /= p.n_surf_spec;
                     hila::out0 << string_format("f_p_new=% 0.7e", f_p_new);
                     if (f_p_new >= p.poly_max) {
-                        double dbeta = p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
-                        hila::out0 << string_format(", dbeta=% 0.7e", dbeta);
-                        p.beta -= dbeta;
+                        double dbeta = -p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
+                        hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
+                        p.beta += dbeta;
                     } else if (f_p_new <= p.poly_min) {
                         double dbeta = p.tune_beta_incr * (p.poly_min - f_p_new) / (p.poly_max - p.poly_min);
-                        hila::out0 << string_format(", dbeta=% 0.7e", dbeta);
+                        hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
                         p.beta += dbeta;
                     } else {
-                        hila::out0 << string_format(", dbeta=% 0.7e", 0);
+                        hila::out0 << string_format(", dbeta=% 0.7e\n", 0);
                     }
                     f_p_new = 0;
 
