@@ -316,7 +316,20 @@ void move_filtered(const Field<T> (&S)[2], const Field<pT> &bcmsid, const Direct
 
 template <typename T, typename atype = hila::arithmetic_type<T>>
 void ON_metropolis_r(T &S, const T &nnsum, atype kappa, atype lambda, const T &source) {
-#if NCOLOR > 1
+#if NCOLOR == 1
+    double drsigma = 0.2;
+    double r = (double)S[0];
+    double dr = hila::gaussrand() * drsigma;
+    double rn = r + dr;
+    T kdir = (kappa * nnsum + source);
+    double al = (double)(kdir[0]);
+    double rsq = r * r - 1;
+    double rnsq = rn * rn - 1;
+    double dtexp = al * (rn - r) - (rnsq - rsq) - lambda * (rnsq * rnsq - rsq * rsq);
+    if (dtexp >= 0 || (dtexp > fp<atype>::lmin && hila::random() < ::exp(dtexp))) {
+        S[0] = rn;
+    }
+#else
     double drsigma = 0.2;
     double r = (double)S.norm();
     double dr = hila::gaussrand() * drsigma;
@@ -333,35 +346,19 @@ void ON_metropolis_r(T &S, const T &nnsum, atype kappa, atype lambda, const T &s
     if (dtexp >= 0 || (dtexp > fp<atype>::lmin && hila::random() < ::exp(dtexp))) {
         S *= rn / r;
     }
-#else
-    if(lambda >= 0) {
-        double drsigma = 0.2;
-        double r = (double)S[0];
-        double dr = hila::gaussrand() * drsigma;
-        double rn = r * (double)(1 - 2 * (int)(2.0 * hila::random())) + dr;
-        T kdir = (kappa * nnsum + source);
-        double al  = (double)(kdir[0]);
-        double rsq = r * r - 1;
-        double rnsq = rn * rn - 1;
-        double dtexp = al * (rn - r) - (rnsq - rsq) - lambda * (rnsq * rnsq - rsq * rsq);
-        if (dtexp >= 0 || (dtexp > fp<atype>::lmin && hila::random() < ::exp(dtexp))) {
-            S[0] = rn;
-        }
-    } else {  
-        double r = (double)S[0];
-        double rn = -r;
-        double al = (kappa * nnsum[0] + source[0]);
-        double dtexp = al * (rn - r);
-        if (dtexp >= 0 || (dtexp > fp<atype>::lmin && hila::random() < ::exp(dtexp))) {
-            S[0] = rn;
-        }
-    }
 #endif
 }
 
 template <typename T, typename atype = hila::arithmetic_type<T>>
 void ON_heatbath_const_r(T &S, const T &nnsum, atype kappa, const T &source, bool unit_norm = false) {
-#if NCOLOR > 1
+#if NCOLOR == 1
+    double al = (kappa * nnsum[0] + source[0]);
+    if (hila::random() < 1.0 / (1.0 + ::exp(-2.0 * al))) {
+        S[0] = 1.0;
+    } else {
+        S[0] = -1.0;
+    }
+#else
     const double pi2 = M_PI * 2.0;
     atype r = 1;
     if (!unit_norm) {
@@ -538,15 +535,11 @@ void hb_update_parity(Field<T>(&S)[2], const Field<pT> &bcmsid, const parameters
     Direction td = Direction(NDIM - 1);
     onsites(par) {
         if(X.coordinate(td) % 2 == tpar) {
-#if NCOLOR > 1
             if(!unit_norm && hila::random() < 0.5) {
                 ON_metropolis_r(S[0][X], nnsum[X], p.kappa, p.lambda, p.source);
             } else {
                 ON_heatbath_const_r(S[0][X], nnsum[X], p.kappa, p.source, unit_norm);
             }
-#else
-            ON_metropolis_r(S[0][X], nnsum[X], p.kappa, p.lambda, p.source);
-#endif
         }
     }
     hb_timer.stop();
