@@ -1597,6 +1597,7 @@ int main(int argc, char **argv) {
                 }
             }
             f_p_new = p_now;
+            nf_p_new = 1;
         }
 
         if (trajectory >= 0) {
