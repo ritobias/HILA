@@ -1296,7 +1296,6 @@ double update_once_with_range(GaugeField<group> &U, const parameters &p, double 
 
     double acc = 0;
     int natt = 0;
-    f_p_new = 0;
     for (int i = 0; i < 2 * NDIM; ++i) {
         bool relax = false;
         int tdp = rnarr[i];
