@@ -1595,8 +1595,8 @@ int main(int argc, char **argv) {
                     dslocl[ipr] = gdsloc;
                 }
             }
-            f_p_new = p_now;
-            nf_p_new = 1;
+            f_p_new = 0;
+            nf_p_new = 0;
         }
 
         if (trajectory >= 0) {
