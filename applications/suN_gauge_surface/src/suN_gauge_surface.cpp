@@ -1791,19 +1791,16 @@ int main(int argc, char **argv) {
                     
                     f_p_new /= nf_p_new;
                     hila::out0 << string_format("f_p_new=% 0.7e", f_p_new);
+                    double dbeta = 0;
                     if (f_p_new >= p.poly_max) {
-                        double dbeta =
+                        dbeta =
                             -p.tune_beta_incr * (f_p_new - p.poly_max) / (p.poly_max - p.poly_min);
-                        hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
-                        p.beta += dbeta;
                     } else if (f_p_new <= p.poly_min) {
-                        double dbeta =
+                        dbeta =
                             p.tune_beta_incr * (p.poly_min - f_p_new) / (p.poly_max - p.poly_min);
-                        hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
-                        p.beta += dbeta;
-                    } else {
-                        hila::out0 << string_format(", dbeta=% 0.7e\n", 0);
                     }
+                    hila::out0 << string_format(", dbeta=% 0.7e\n", dbeta);
+                    p.beta += dbeta;
 
                     hila::out0 << string_format("beta=% 0.12f\n", p.beta);
 
